@@ -2170,6 +2170,38 @@
         #ks-loader .ks-spinner { width: 38px; height: 38px; border: 3px solid var(--border, rgba(56,80,110,.3)); border-top-color: var(--accent, #00e676); border-radius: 50%; animation: ksSpin .8s linear infinite; }
         #ks-loader .ks-sub { font-size: .75rem; color: var(--text-secondary, #8a9bb0); letter-spacing: 1px; }
         @keyframes ksSpin { to { transform: rotate(360deg); } }
+        /* ═══ TV MODE (lean-back) ═══ */
+        body.tv-mode #sidebar,
+        body.tv-mode #mobile-bottom-bar,
+        body.tv-mode #banner-ad,
+        body.tv-mode #channel-search-bar { display: none !important; }
+        body.tv-mode { font-size: 19px; }
+        body.tv-mode main, body.tv-mode .container, body.tv-mode .content { max-width: none !important; }
+        body.tv-mode .matches-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.5rem; }
+        body.tv-mode .card-title { font-size: 1.15rem; }
+        body.tv-mode .sport-section-title { font-size: 1.6rem; }
+        body.tv-mode .match-card { transition: transform .15s ease, box-shadow .15s ease, outline-color .15s ease; }
+        body.tv-mode .match-card.tv-focus {
+            outline: 4px solid var(--accent);
+            outline-offset: 3px;
+            transform: scale(1.05);
+            box-shadow: 0 0 34px rgba(0, 230, 118, 0.45);
+            z-index: 3;
+            position: relative;
+        }
+        body.tv-mode.cursor-idle, body.tv-mode.cursor-idle * { cursor: none !important; }
+        body.tv-mode #player-section.visible {
+            position: fixed; inset: 0; z-index: 500; margin: 0; max-width: none; border-radius: 0; background: #000;
+        }
+        body.tv-mode #player-section.visible .player-wrap { max-height: 100dvh; height: 100dvh; }
+        #tv-hint {
+            position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+            background: rgba(8, 12, 16, 0.92); border: 1px solid var(--border); color: var(--text-secondary);
+            padding: 8px 18px; border-radius: 10px; font-size: 0.8rem; z-index: 600; display: none;
+            pointer-events: none; white-space: nowrap;
+        }
+        body.tv-mode #tv-hint { display: block; }
+        body.tv-mode.cursor-idle #tv-hint { opacity: 0; transition: opacity .3s; }
     </style>
 </head>
 <body class="no-ads minimal fast-render">
@@ -2251,6 +2283,7 @@
         </div>
         <div class="header-right">
             <button class="hdr-btn" onclick="openSearchOverlay()" style="display:none" id="mobile-search-btn">🔍</button>
+            <button class="hdr-btn" onclick="toggleTv(!document.body.classList.contains('tv-mode'))" title="TV mode (V)">📺</button>
             <button class="hdr-btn" onclick="toggleTheme()" title="Toggle theme">🌓</button>
             <button class="hdr-btn" onclick="document.getElementById('kb-modal').classList.add('open')" title="Keyboard shortcuts">⌨️</button>
             <button class="hdr-btn" onclick="openSettings()">⚙️</button>
@@ -2357,6 +2390,7 @@
             <span class="sp-label">Display</span>
             <div class="sp-row"><span>Light mode</span><label class="sp-toggle"><input type="checkbox" id="sp-light" onchange="toggleTheme(this.checked)"><span class="sp-toggle-slider"></span></label></div>
             <div class="sp-row"><span>Compact card view</span><label class="sp-toggle"><input type="checkbox" id="sp-compact" onchange="toggleCompact(this.checked)"><span class="sp-toggle-slider"></span></label></div>
+            <div class="sp-row"><span>TV mode (lean-back)</span><label class="sp-toggle"><input type="checkbox" id="sp-tv" onchange="toggleTv(this.checked)"><span class="sp-toggle-slider"></span></label></div>
             <div class="sp-row"><span>Clock format</span><select class="sp-select" id="sp-clock" onchange="saveSetting('clock',this.value)"><option value="12">12-hour</option><option value="24">24-hour</option></select></div>
             <div class="sp-row"><span>Reduce motion</span><label class="sp-toggle"><input type="checkbox" id="sp-reduce-motion" onchange="toggleReduceMotion(this.checked)"><span class="sp-toggle-slider"></span></label></div>
         </div>
@@ -2667,6 +2701,14 @@
         document.addEventListener('keydown', e => {
             const tag = document.activeElement.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA') { if (e.key === 'Escape') document.activeElement.blur(); return; }
+            if (document.body.classList.contains('tv-mode')) {
+                const playerOpen = document.getElementById('player-section').classList.contains('visible');
+                if (!playerOpen) {
+                    const dir = { ArrowRight: 'right', ArrowLeft: 'left', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+                    if (dir) { e.preventDefault(); tvMove(dir); return; }
+                    if (e.key === 'Enter') { e.preventDefault(); tvOpenFocused(); return; }
+                } else if (e.key === 'Backspace') { e.preventDefault(); closePlayer(); setTimeout(() => tvSetFocus(tvFocusIndex), 120); return; }
+            }
             switch (e.key) {
                 case '/':
                     e.preventDefault();
@@ -2688,6 +2730,10 @@
                 case 'f':
                 case 'F':
                     togglePlayerFullscreen();
+                    break;
+                case 'v':
+                case 'V':
+                    toggleTv(!document.body.classList.contains('tv-mode'));
                     break;
                 case 't':
                 case 'T':
@@ -3452,6 +3498,33 @@
 
         function toggleMinimal(on) { saveSetting('minimal', on); document.body.classList.toggle('minimal', on); }
 
+        // ── TV MODE (lean-back, D-pad navigation) ──
+        let tvFocusIndex = 0, tvCursorTimer = null;
+        function tvCards() { return [...document.querySelectorAll('#matches-container .match-card')]; }
+        function tvCols() { const c = tvCards(); if (c.length < 2) return 1; const top = c[0].offsetTop; let n = 0; for (const el of c) { if (Math.abs(el.offsetTop - top) < 6) n++; else break; } return Math.max(1, n); }
+        function tvSetFocus(i) { const c = tvCards(); if (!c.length) return; tvFocusIndex = Math.max(0, Math.min(i, c.length - 1)); c.forEach(el => el.classList.remove('tv-focus')); const el = c[tvFocusIndex]; el.classList.add('tv-focus'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        function tvMove(dir) { const cols = tvCols(); let i = tvFocusIndex; if (dir === 'right') i++; else if (dir === 'left') i--; else if (dir === 'down') i += cols; else if (dir === 'up') i -= cols; tvSetFocus(i); }
+        function tvOpenFocused() { const el = tvCards()[tvFocusIndex]; if (el) { const b = el.querySelector('.card-watch'); (b || el).click(); } }
+        function tvShowCursor() { document.body.classList.remove('cursor-idle'); clearTimeout(tvCursorTimer); tvCursorTimer = setTimeout(() => { if (document.body.classList.contains('tv-mode')) document.body.classList.add('cursor-idle'); }, 3000); }
+        function toggleTv(on) {
+            saveSetting('tvMode', on);
+            document.body.classList.toggle('tv-mode', on);
+            let hint = document.getElementById('tv-hint');
+            if (on) {
+                if (!hint) { hint = document.createElement('div'); hint.id = 'tv-hint'; hint.textContent = '← → ↑ ↓ navigate · Enter watch · Esc back · V exit TV'; document.body.appendChild(hint); }
+                document.addEventListener('mousemove', tvShowCursor); tvShowCursor();
+                setTimeout(() => tvSetFocus(0), 250);
+                try { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+            } else {
+                document.removeEventListener('mousemove', tvShowCursor);
+                document.body.classList.remove('cursor-idle');
+                clearTimeout(tvCursorTimer);
+                tvCards().forEach(el => el.classList.remove('tv-focus'));
+                if (hint) hint.remove();
+                try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
+            }
+        }
+
         function toggleSportIcons(on) { saveSetting('sportIcons', on); document.body.classList.toggle('show-sport-icons', on); }
 
         function togglePosters(on) { saveSetting('posters', on); document.body.classList.toggle('no-posters', !on);
@@ -3479,6 +3552,7 @@
             document.getElementById('sp-prefer-hd').checked = getSetting('preferHD', true);
             document.getElementById('sp-hide-finished').checked = getSetting('hideFinished', false);
             document.getElementById('sp-compact').checked = getSetting('compact', false);
+            document.getElementById('sp-tv').checked = getSetting('tvMode', false);
             document.getElementById('sp-reduce-motion').checked = getSetting('reduceMotion', false);
             document.getElementById('sp-notifs').checked = getSetting('notifs', false);
             document.getElementById('sp-clock').value = getSetting('clock', '12');
@@ -3563,6 +3637,7 @@
         loadSports();
         loadMatches();
         checkUrlMatch();
+        if (new URLSearchParams(location.search).get('tv') === '1' || getSetting('tvMode', false)) toggleTv(true);
         setInterval(() => {
             if (currentFilter === 'live' && allMatches.length) {
                 document.getElementById('live-count').textContent = allMatches.filter(m => m.status === 'live' || m.alwaysLive).length;
