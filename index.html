@@ -1678,6 +1678,34 @@
             font-size: 0.82rem;
             z-index: 3;
         }
+        .buffer-prompt {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 7px 12px;
+            background: rgba(8, 12, 16, 0.92);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 0.8rem;
+            z-index: 5;
+        }
+        .buffer-skip-btn {
+            background: var(--accent);
+            color: #04120a;
+            border: 0;
+            font-weight: 700;
+            padding: 5px 11px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.78rem;
+            white-space: nowrap;
+        }
         .no-streams {
             padding: 1.5rem;
             text-align: center;
@@ -2300,7 +2328,6 @@
         // REPLACED: ppv.to API with api.ppv.st/api/streams
         const PPVTO_API = 'https://api.ppv.st/api/streams';
         const WATCHFOOTY_API = 'https://watchfooty.st/api/matches';
-        const STREAMFREE_API = 'https://streamfree.top/api/v1/streams';
         const SPORT_ICONS = { football: '⚽', basketball: '🏀', tennis: '🎾', hockey: '🏒', baseball: '⚾', mma: '🥊', boxing: '🥊',
             rugby: '🏉', volleyball: '🏐', cricket: '🏏', golf: '⛳', motorsport: '🏎️', cycling: '🚴', darts: '🎯',
             other: '🎯', fight: '🥊' };
@@ -2322,7 +2349,8 @@
             currentStreamIndex = 0,
             currentItem = null,
             triedStreams = new Set(),
-            streamLoadTimer = null;
+            streamLoadTimer = null,
+            bufferTimer = null;
         let countdownTimers = [];
 
         // ── SECURITY: escape untrusted feed data before innerHTML ──
@@ -2343,9 +2371,6 @@
         let _watchFootyCache = null,
             _watchFootyCacheTs = 0;
         const WATCHFOOTY_TTL = 60000;
-        let _streamFreeCache = null,
-            _streamFreeCacheTs = 0;
-        const STREAMFREE_TTL = 60000;
 
         // ── Helper functions ──
         function ppvNormCat(cat = '') {
@@ -2407,20 +2432,6 @@
             return [...primary, ...unique];
         }
 
-        function sfMapCategory(cat) {
-            const c = (cat || '').toLowerCase();
-            if (c.includes('soccer')) return 'football';
-            if (c.includes('basketball')) return 'basketball';
-            if (c.includes('hockey')) return 'hockey';
-            if (c.includes('baseball')) return 'baseball';
-            if (c.includes('tennis')) return 'tennis';
-            if (c.includes('cricket')) return 'cricket';
-            if (c.includes('combat')) return 'mma';
-            if (c.includes('boxing')) return 'boxing';
-            if (c.includes('racing')) return 'motorsport';
-            if (c.includes('football')) return 'football';
-            return 'other';
-        }
 
 
         // ── API fetchers ──
@@ -2549,46 +2560,6 @@
                 console.warn('[watchfooty]', e.message);
                 return _watchFootyCache || [];
             }
-        }
-
-        async function fetchStreamFree() {
-            if (_streamFreeCache && Date.now() - _streamFreeCacheTs < STREAMFREE_TTL) return _streamFreeCache;
-            try {
-                const r = await fetch(STREAMFREE_API, { signal: AbortSignal.timeout(6000) });
-                if (!r.ok) throw new Error(r.status);
-                const j = await r.json();
-                if (!j.streams || !Array.isArray(j.streams)) throw new Error('bad');
-                const mapped = j.streams.map(s => {
-                    const title = s.name || s.stream_key || 'StreamFree Event';
-                    const category = sfMapCategory(s.category || '');
-                    const status = s.match_timestamp ? (Date.now() / 1000 >= s.match_timestamp ? 'live' :
-                        'upcoming') : 'upcoming';
-                    return {
-                        _streamfree: true,
-                        id: 'sf_' + (s.stream_key || Math.random().toString(36).slice(2, 8)),
-                        title: title,
-                        category: category,
-                        date: s.match_timestamp ? new Date(s.match_timestamp * 1000).toISOString() : new Date()
-                        .toISOString(),
-                        status: status,
-                        sources: [{
-                            source: 'streamfree',
-                            id: s.stream_key || '',
-                            embedUrl: s.embed_url || `https://streamfree.top/embed/${s.category}/${s.stream_key}`,
-                            language: 'en',
-                            hd: false,
-                            _sf: true
-                        }],
-                        teams: ppvExtractTeams(title),
-                        league: s.league || '',
-                        thumbnail: s.thumbnail_url || '',
-                        _sf_key: s.stream_key
-                    };
-                });
-                _streamFreeCache = mapped;
-                _streamFreeCacheTs = Date.now();
-                return mapped;
-            } catch (e) { console.warn('[streamfree]', e.message); return _streamFreeCache || []; }
         }
 
         // ── PWA ──
@@ -2828,16 +2799,14 @@
             document.getElementById('matches-container').innerHTML =
                 `<div class="skel-grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
             try {
-                const [primaryRes, ppvRes, wfRes, sfRes] = await Promise.allSettled([
+                const [primaryRes, ppvRes, wfRes] = await Promise.allSettled([
                     cachedFetch(getEndpoint()),
                     fetchPPVTo(),
-                    fetchWatchFooty(),
-                    fetchStreamFree()
+                    fetchWatchFooty()
                 ]);
                 const primary = primaryRes.status === 'fulfilled' ? primaryRes.value : [];
                 const ppvAll = ppvRes.status === 'fulfilled' ? ppvRes.value : [];
                 const wfAll = wfRes.status === 'fulfilled' ? wfRes.value : [];
-                const sfAll = sfRes.status === 'fulfilled' ? sfRes.value : [];
 
                 const now = Date.now();
                 const todayStart = new Date();
@@ -2858,17 +2827,8 @@
                         .getTime();
                     return true;
                 });
-                const sf = sfAll.filter(m => {
-                    const start = new Date(m.date).getTime();
-                    if (currentFilter === 'live') return m.status === 'live';
-                    if (currentFilter === 'today') return start >= todayStart.getTime() && start <= todayEnd
-                        .getTime();
-                    return true;
-                });
-
                 let merged = mergeSource(primary, ppv);
                 merged = mergeSource(merged, wf);
-                merged = mergeSource(merged, sf);
 
                 // ── STRICT FILTER: Hide matches with no streams ──
                 merged = merged.filter(m => matchHasStreams(m));
@@ -3048,7 +3008,7 @@
             document.getElementById('stream-list').innerHTML =
                 `<div class="no-streams"><span class="spinner"></span>Fetching...</div>`;
 
-            const [primaryStreams, ppvAll, wfAll, sfAll] = await Promise.all([
+            const [primaryStreams, ppvAll, wfAll] = await Promise.all([
                 (async () => {
                     if (!match.sources?.length) return [];
                     const results = await Promise.all(match.sources.map(s => fetch(`${W}/api/stream/${s.source}/${s.id}`)
@@ -3060,8 +3020,7 @@
                     return results.flat();
                 })(),
                 fetchPPVTo(),
-                fetchWatchFooty(),
-                fetchStreamFree()
+                fetchWatchFooty()
             ]);
 
             let streams = [...primaryStreams];
@@ -3080,31 +3039,8 @@
                             embedUrl: s.embedUrl
                         });
                     }
-                    if (s.source === 'streamfree' && s.embedUrl) {
-                        streams.push({
-                            language: 'StreamFree',
-                            streamNo: 1,
-                            hd: false,
-                            _source: 'streamfree',
-                            embedUrl: s.embedUrl
-                        });
-                    }
                 });
             } else {
-                const sfMatch = sfAll.find(w => simplify(w.title) === simplify(match.title));
-                if (sfMatch && sfMatch.sources && sfMatch.sources.length) {
-                    sfMatch.sources.forEach(s => {
-                        if (s.embedUrl) {
-                            streams.push({
-                                language: 'StreamFree',
-                                streamNo: 1,
-                                hd: false,
-                                _source: 'streamfree',
-                                embedUrl: s.embedUrl
-                            });
-                        }
-                    });
-                }
                 const wfMatch = wfAll.find(w => simplify(w.title) === simplify(match.title));
                 if (wfMatch && wfMatch.sources && wfMatch.sources.length) {
                     wfMatch.sources.forEach(s => {
@@ -3123,8 +3059,7 @@
 
             if (getSetting('preferHD', true)) streams.sort((a, b) => { if (a._source === 'ppvto') return -1; if (b
                     ._source === 'ppvto') return 1; if (a._source === 'watchfooty') return -1; if (b._source ===
-                    'watchfooty') return 1; if (a._source === 'streamfree') return -1; if (b._source ===
-                'streamfree') return 1; return (b.hd ? 1 : 0) - (a.hd ? 1 : 0); });
+                    'watchfooty') return 1; return (b.hd ? 1 : 0) - (a.hd ? 1 : 0); });
 
             if (!streams.length) {
                 document.getElementById('stream-list').innerHTML = '<div class="no-streams">No streams found</div>';
@@ -3143,7 +3078,7 @@
             const list = document.getElementById('stream-list');
             list.innerHTML = '';
             streams.forEach((s, i) => {
-                const srcMap = { ppvto: 'PPV.st', watchfooty: 'WatchFooty', streamfree: 'StreamFree' };
+                const srcMap = { ppvto: 'PPV.st', watchfooty: 'WatchFooty' };
                 const srcName = srcMap[s._source] || (s.language || 'Stream');
                 const item = document.createElement('div');
                 item.className = 'stream-item';
@@ -3180,7 +3115,7 @@
             const pw = document.getElementById('player-wrap');
             const _eu = safeUrl(embedUrl);
             pw.innerHTML =
-                `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="origin"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
+                `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="origin"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="buffer-prompt" class="buffer-prompt" style="display:none"><span>Still buffering?</span><button class="buffer-skip-btn" onclick="skipToNext('buffer')">⏭ Next source</button></div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
             updateHealthBadges();
 
             if (IS_IOS && isIosWeakHost(embedUrl)) showToast('This player often won\'t play inside iPhone Safari. Use ↗ Open stream in new tab');
@@ -3191,29 +3126,53 @@
             const iframe = document.getElementById('stream-iframe');
             let settled = false;
             if (streamLoadTimer) clearTimeout(streamLoadTimer);
+            if (bufferTimer) clearTimeout(bufferTimer);
             if (iframe) iframe.addEventListener('load', () => {
                 if (settled) return; settled = true; clearTimeout(streamLoadTimer);
                 const l = document.getElementById('stream-loading'); if (l) l.style.display = 'none';
                 setHealth(embedUrl, 'live');
+                // Shell loaded, but cross-origin video state is invisible. If the user is
+                // still on this source 10s later, surface a one-tap skip for a buffering player.
+                if (bufferTimer) clearTimeout(bufferTimer);
+                bufferTimer = setTimeout(() => {
+                    const bp = document.getElementById('buffer-prompt');
+                    if (bp && document.getElementById('stream-iframe')) bp.style.display = 'flex';
+                }, 10000);
             });
+            // Never loaded within 10s → treat as dead and auto-skip.
             streamLoadTimer = setTimeout(() => {
                 if (settled) return; settled = true;
                 setHealth(embedUrl, 'dead');
-                const l = document.getElementById('stream-loading'); if (l) l.style.display = 'none';
-                const next = nextUntriedStream();
-                if (next !== -1) { triedStreams.add(next); currentStreamIndex = next;
-                    const ns = currentStreams[next], ni = document.querySelector(`.stream-item[data-index="${next}"]`);
-                    showToast(`Stream dead — trying source ${next + 1}`); embedStream(ns.embedUrl, ni);
-                } else { const ifr = document.getElementById('stream-iframe'), blocked = document.getElementById('player-blocked');
-                    if (ifr) ifr.style.display = 'none'; if (blocked) blocked.style.display = 'flex'; }
-            }, 8000);
+                skipToNext('dead');
+            }, 10000);
+        }
+
+        function skipToNext(reason) {
+            if (bufferTimer) clearTimeout(bufferTimer);
+            if (streamLoadTimer) clearTimeout(streamLoadTimer);
+            const bp = document.getElementById('buffer-prompt'); if (bp) bp.style.display = 'none';
+            const l = document.getElementById('stream-loading'); if (l) l.style.display = 'none';
+            if (reason === 'buffer' && currentStreams[currentStreamIndex]) setHealth(currentStreams[currentStreamIndex].embedUrl, 'dead');
+            const next = nextUntriedStream();
+            if (next !== -1) {
+                triedStreams.add(next); currentStreamIndex = next;
+                const ns = currentStreams[next], ni = document.querySelector(`.stream-item[data-index="${next}"]`);
+                showToast(reason === 'buffer' ? `Buffering — trying source ${next + 1}` : `Stream dead — trying source ${next + 1}`);
+                embedStream(ns.embedUrl, ni);
+            } else {
+                const ifr = document.getElementById('stream-iframe'), blocked = document.getElementById('player-blocked');
+                if (ifr) ifr.style.display = 'none'; if (blocked) blocked.style.display = 'flex';
+            }
         }
 
         function closePlayer() {
+            if (streamLoadTimer) clearTimeout(streamLoadTimer);
+            if (bufferTimer) clearTimeout(bufferTimer);
             currentItem = null;
             history.pushState({}, '', location.pathname);
             currentStreams = [];
             currentStreamIndex = 0;
+            triedStreams = new Set();
             document.getElementById('player-section').classList.remove('visible');
             document.getElementById('player-wrap').innerHTML =
                 `<div class="player-placeholder"><svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Select a stream to watch</span></div>`;
