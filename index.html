@@ -2419,6 +2419,8 @@
         // REPLACED: ppv.to API with api.ppv.st/api/streams
         const PPVTO_API = 'https://api.ppv.st/api/streams';
         const WATCHFOOTY_API = 'https://watchfooty.st/api/matches';
+        const SPORTS4U_API = 'https://sports4u.st/api/events/live?view=list';
+        const SPORTS4U_EMBED = 'https://sports4u.st/api/embed/event/';
         const SPORT_ICONS = { football: '⚽', basketball: '🏀', tennis: '🎾', hockey: '🏒', baseball: '⚾', mma: '🥊', boxing: '🥊',
             rugby: '🏉', volleyball: '🏐', cricket: '🏏', golf: '⛳', motorsport: '🏎️', cycling: '🚴', darts: '🎯',
             other: '🎯', fight: '🥊' };
@@ -2463,6 +2465,9 @@
         let _watchFootyCache = null,
             _watchFootyCacheTs = 0;
         const WATCHFOOTY_TTL = 60000;
+        let _s4uCache = null,
+            _s4uCacheTs = 0;
+        const SPORTS4U_TTL = 60000;
 
         // ── Helper functions ──
         function ppvNormCat(cat = '') {
@@ -2676,6 +2681,89 @@
                 return _watchFootyCache || [];
             }
         }
+
+        function s4uCategory(sport = '') {
+            sport = String(sport).toLowerCase();
+            if (sport === 'soccer' || sport === 'football') return 'football';
+            if (sport === 'basketball') return 'basketball';
+            if (sport === 'ice-hockey' || sport === 'hockey') return 'hockey';
+            if (sport === 'baseball') return 'baseball';
+            if (sport === 'american-football') return 'american-football';
+            if (sport === 'tennis') return 'tennis';
+            if (sport === 'rugby') return 'rugby';
+            if (sport === 'cricket') return 'cricket';
+            if (sport === 'mma' || sport === 'ufc') return 'mma';
+            if (sport === 'boxing') return 'boxing';
+            if (sport === 'golf') return 'golf';
+            if (sport === 'motorsport' || sport === 'f1') return 'motorsport';
+            return 'other';
+        }
+        async function fetchSports4u() {
+            if (_s4uCache && Date.now() - _s4uCacheTs < SPORTS4U_TTL) return _s4uCache;
+            try {
+                const r = await fetch(SPORTS4U_API, { signal: AbortSignal.timeout(6000) });
+                if (!r.ok) throw new Error(r.status);
+                const j = await r.json();
+                const data = Array.isArray(j) ? j : (j.data || []);
+                if (!Array.isArray(data)) throw new Error('bad');
+                const mapped = data.map(ev => {
+                    const key = ev.slug || ev.id;
+                    if (!key) return null;
+                    const embedUrl = SPORTS4U_EMBED + encodeURIComponent(key);
+                    const comp = Array.isArray(ev.competitors) ? ev.competitors : [];
+                    const home = comp.find(c => c.role === 'home') || comp[0];
+                    const away = comp.find(c => c.role === 'away') || comp[1];
+                    const st = (ev.status && ev.status.state || '').toLowerCase();
+                    const status = st === 'live' ? 'live' : st === 'finished' ? 'finished' : 'upcoming';
+                    return {
+                        _s4u: true,
+                        id: 's4u_' + ev.id,
+                        title: ev.name || ((home && home.name) + ' vs ' + (away && away.name)),
+                        category: s4uCategory(ev.sport),
+                        date: ev.start || new Date().toISOString(),
+                        status,
+                        sources: [],
+                        _iframe: embedUrl,
+                        _s4uStreams: [{ _source: 'sports4u', embedUrl, language: 'EN', hd: true, streamNo: 1 }],
+                        poster: '',
+                        teams: (home || away) ? {
+                            home: { name: home ? home.name : '', logo: home ? home.logo : '' },
+                            away: { name: away ? away.name : '', logo: away ? away.logo : '' }
+                        } : null,
+                    };
+                }).filter(Boolean);
+                _s4uCache = mapped;
+                _s4uCacheTs = Date.now();
+                return mapped;
+            } catch (e) { console.warn('[sports4u]', e.message); return _s4uCache || []; }
+        }
+        // sports4u stream for a match (own, or fuzzy-title match in the full list)
+        function s4uStreamsFor(match, s4uList) {
+            if (match._s4u && match._s4uStreams && match._s4uStreams.length) return match._s4uStreams;
+            const mk = simplify(match.title);
+            const found = s4uList.find(p => {
+                if (!p._s4uStreams || !p._s4uStreams.length) return false;
+                const pk = simplify(p.title);
+                const sh = mk.length < pk.length ? mk : pk,
+                    lo = mk.length < pk.length ? pk : mk;
+                return lo.includes(sh) && sh.length > 5;
+            });
+            return found ? found._s4uStreams : [];
+        }
+        // sports4u embeds report real playback state (unlike other cross-origin iframes).
+        window.addEventListener('message', e => {
+            if (!e.data || e.data.source !== 'sports4u-embed') return;
+            const cur = currentStreams[currentStreamIndex];
+            if (!cur || cur._source !== 'sports4u') return;
+            if (e.data.type === 'playing') {
+                setHealth(cur.embedUrl, 'live');
+                updateHealthBadges();
+            } else if (e.data.type === 'error' || e.data.type === 'sandbox_blocked') {
+                setHealth(cur.embedUrl, 'dead');
+                updateHealthBadges();
+                if (typeof skipToNext === 'function' && nextUntriedStream() !== -1) skipToNext('dead');
+            }
+        });
 
         // ── PWA ──
         let deferredInstall = null;
@@ -2918,6 +3006,7 @@
         function matchHasStreams(match) {
             if (match.sources && match.sources.length > 0) return true;
             if (match._ppvto && match._iframe) return true;
+            if (match._s4u && match._iframe) return true;
             return false;
         }
 
@@ -2926,14 +3015,16 @@
             document.getElementById('matches-container').innerHTML =
                 `<div class="skel-grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
             try {
-                const [primaryRes, ppvRes, wfRes] = await Promise.allSettled([
+                const [primaryRes, ppvRes, wfRes, s4uRes] = await Promise.allSettled([
                     cachedFetch(getEndpoint()),
                     fetchPPVTo(),
-                    fetchWatchFooty()
+                    fetchWatchFooty(),
+                    fetchSports4u()
                 ]);
                 const primary = primaryRes.status === 'fulfilled' ? primaryRes.value : [];
                 const ppvAll = ppvRes.status === 'fulfilled' ? ppvRes.value : [];
                 const wfAll = wfRes.status === 'fulfilled' ? wfRes.value : [];
+                const s4uAll = s4uRes.status === 'fulfilled' ? s4uRes.value : [];
 
                 const now = Date.now();
                 const todayStart = new Date();
@@ -2954,8 +3045,16 @@
                         .getTime();
                     return true;
                 });
+                const s4u = s4uAll.filter(m => {
+                    const start = new Date(m.date).getTime();
+                    if (currentFilter === 'live') return m.status === 'live';
+                    if (currentFilter === 'today') return start >= todayStart.getTime() && start <= todayEnd
+                        .getTime();
+                    return true;
+                });
                 let merged = mergeSource(primary, ppv);
                 merged = mergeSource(merged, wf);
+                merged = mergeSource(merged, s4u);
 
                 // ── STRICT FILTER: Hide matches with no streams ──
                 merged = merged.filter(m => matchHasStreams(m));
@@ -3081,7 +3180,7 @@
             const body = document.createElement('div');
             body.className = 'card-body';
             // Count streams accurately: sources + PPV iframe if present
-            const streamCount = (match.sources?.length || 0) + (match._ppvStreams?.length || (match._ppvto && match._iframe ? 1 : 0));
+            const streamCount = (match.sources?.length || 0) + (match._ppvStreams?.length || (match._ppvto && match._iframe ? 1 : 0)) + (match._s4uStreams?.length || (match._s4u && match._iframe ? 1 : 0));
             body.innerHTML =
                 `<div class="card-title">${esc(match.title)}</div><div class="card-meta"><span>${streamCount} stream${streamCount!==1?'s':''}</span><span>${ts}</span></div>`;
             const bw = document.createElement('div');
@@ -3135,7 +3234,7 @@
             document.getElementById('stream-list').innerHTML =
                 `<div class="no-streams"><span class="spinner"></span>Fetching...</div>`;
 
-            const [primaryStreams, ppvAll, wfAll] = await Promise.all([
+            const [primaryStreams, ppvAll, wfAll, s4uAll] = await Promise.all([
                 (async () => {
                     if (!match.sources?.length) return [];
                     const results = await Promise.all(match.sources.map(s => fetch(`${W}/api/stream/${s.source}/${s.id}`)
@@ -3147,7 +3246,8 @@
                     return results.flat();
                 })(),
                 fetchPPVTo(),
-                fetchWatchFooty()
+                fetchWatchFooty(),
+                fetchSports4u()
             ]);
 
             let streams = [...primaryStreams];
@@ -3190,7 +3290,12 @@
                 }
             }
 
-            if (getSetting('preferHD', true)) { const srcRank = s => s._source === 'ppvto' ? 0 : s._source === 'watchfooty' ? 1 : 2;
+            const s4uStreams = s4uStreamsFor(match, s4uAll);
+            s4uStreams.forEach(s => streams.push({
+                language: 'sports4u', streamNo: 1, hd: !!s.hd, _source: 'sports4u', embedUrl: s.embedUrl
+            }));
+
+            if (getSetting('preferHD', true)) { const srcRank = s => s._source === 'ppvto' ? 0 : s._source === 'sports4u' ? 1 : s._source === 'watchfooty' ? 2 : 3;
                 streams.sort((a, b) => { const r = srcRank(a) - srcRank(b); if (r) return r; return (b.hd ? 1 : 0) - (a.hd ? 1 : 0); }); }
 
             if (!streams.length) {
@@ -3210,7 +3315,7 @@
             const list = document.getElementById('stream-list');
             list.innerHTML = '';
             streams.forEach((s, i) => {
-                const srcMap = { ppvto: 'PPV.st', watchfooty: 'WatchFooty' };
+                const srcMap = { ppvto: 'PPV.st', watchfooty: 'WatchFooty', sports4u: 'sports4u' };
                 const srcName = srcMap[s._source] || (s.language || 'Stream');
                 const item = document.createElement('div');
                 item.className = 'stream-item';
@@ -3272,8 +3377,10 @@
             triedStreams.add(currentStreamIndex);
             const pw = document.getElementById('player-wrap');
             const _eu = safeUrl(embedUrl);
+            // sports4u's player refuses sandboxed frames and needs strict-origin-when-cross-origin.
+            const _rp = embedUrl.indexOf('sports4u.st') !== -1 ? 'strict-origin-when-cross-origin' : 'origin';
             pw.innerHTML =
-                `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="origin"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
+                `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="${_rp}"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
             renderStreamSwitcher();
             updateHealthBadges();
 
@@ -3593,7 +3700,7 @@
             matches.forEach(match => { const el = document.createElement('div');
                 el.className = 'search-ov-item'; const t = new Date(match.date).toLocaleTimeString([], { hour: '2-digit',
                         minute: '2-digit' });
-                const sc = (match.sources?.length || 0) + (match._ppvStreams?.length || (match._ppvto && match._iframe ? 1 : 0));
+                const sc = (match.sources?.length || 0) + (match._ppvStreams?.length || (match._ppvto && match._iframe ? 1 : 0)) + (match._s4uStreams?.length || (match._s4u && match._iframe ? 1 : 0));
                 el.innerHTML =
                     `<span class="sport-emoji" style="font-size:1.2rem">${SPORT_ICONS[match.category]||'🎯'}</span><div><div class="search-ov-title">${esc(match.title)}</div><div class="search-ov-meta">${t} · ${sc} stream${sc!==1?'s':''}</div></div>`;
                 el.addEventListener('click', () => { document.getElementById('search-overlay').classList.remove(
