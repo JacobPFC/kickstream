@@ -1706,6 +1706,52 @@
             font-size: 0.78rem;
             white-space: nowrap;
         }
+        .stream-switch-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            padding: 8px;
+            z-index: 6;
+            opacity: 0;
+            transition: opacity .2s;
+            pointer-events: none;
+            background: linear-gradient(rgba(0, 0, 0, 0.65), transparent);
+        }
+        .player-iframe-wrap:hover .stream-switch-bar,
+        .stream-switch-bar:focus-within { opacity: 1; }
+        @media (hover: none) { .stream-switch-bar { opacity: 1; } }
+        .stream-switch-bar .ssb-chip {
+            pointer-events: auto;
+            display: inline-flex;
+            align-items: center;
+            background: rgba(8, 12, 16, 0.85);
+            border: 1px solid var(--border);
+            color: #fff;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.7rem;
+            padding: 4px 9px;
+            border-radius: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+            line-height: 1;
+        }
+        .stream-switch-bar .ssb-chip.active {
+            background: var(--accent);
+            color: #04120a;
+            border-color: var(--accent);
+            font-weight: 700;
+        }
+        .stream-switch-bar .ssb-chip b { color: var(--accent2); margin-left: 3px; }
+        .stream-switch-bar .ssb-next {
+            background: var(--accent);
+            color: #04120a;
+            font-weight: 700;
+            border-color: var(--accent);
+        }
         .no-streams {
             padding: 1.5rem;
             text-align: center;
@@ -2362,7 +2408,7 @@
         let streamHealth = {}; try { streamHealth = JSON.parse(localStorage.getItem('streamHealth') || '{}'); } catch (e) {}
         function getHealth(url) { const h = streamHealth[url]; if (!h) return 'unknown'; if (Date.now() - h.t > STREAM_HEALTH_TTL) { delete streamHealth[url]; return 'unknown'; } return h.s; }
         function setHealth(url, s) { streamHealth[url] = { s, t: Date.now() }; try { localStorage.setItem('streamHealth', JSON.stringify(streamHealth)); } catch (e) {} updateHealthBadges(); }
-        function updateHealthBadges() { if (!currentStreams) return; currentStreams.forEach((s, i) => { const d = document.querySelector(`.stream-item[data-index="${i}"] .health-dot`); if (d) d.className = 'health-dot ' + getHealth(s.embedUrl); }); }
+        function updateHealthBadges() { if (!currentStreams) return; currentStreams.forEach((s, i) => { const h = getHealth(s.embedUrl); const d = document.querySelector(`.stream-item[data-index="${i}"] .health-dot`); if (d) d.className = 'health-dot ' + h; const c = document.querySelector(`.ssb-chip[data-index="${i}"] .health-dot`); if (c) c.className = 'health-dot ' + h; }); }
 
         // ── Caches ──
         let _ppvCache = null,
@@ -3108,6 +3154,32 @@
             return -1;
         }
 
+        // On-video quick source-switch bar (overlaid on the player, shows on hover)
+        function renderStreamSwitcher() {
+            if (!currentStreams || currentStreams.length < 2) return;
+            const wrap = document.querySelector('.player-iframe-wrap'); if (!wrap) return;
+            const bar = document.createElement('div'); bar.className = 'stream-switch-bar';
+            const next = document.createElement('button'); next.className = 'ssb-chip ssb-next';
+            next.innerHTML = '⏭ Next'; next.title = 'Next source';
+            next.onclick = () => switchStream((currentStreamIndex + 1) % currentStreams.length);
+            bar.appendChild(next);
+            currentStreams.forEach((s, i) => {
+                const c = document.createElement('button');
+                c.className = 'ssb-chip' + (i === currentStreamIndex ? ' active' : '');
+                c.dataset.index = i;
+                c.innerHTML = `<span class="health-dot ${getHealth(s.embedUrl)}"></span>${esc(s.language || 'Stream')} #${esc(s.streamNo || i + 1)}${s.hd ? ' <b>HD</b>' : ''}`;
+                c.onclick = () => switchStream(i);
+                bar.appendChild(c);
+            });
+            wrap.appendChild(bar);
+        }
+        function switchStream(i) {
+            if (i === currentStreamIndex && document.getElementById('stream-iframe')) return;
+            triedStreams = new Set(); currentStreamIndex = i;
+            const s = currentStreams[i], item = document.querySelector(`.stream-item[data-index="${i}"]`);
+            embedStream(s.embedUrl, item);
+        }
+
         function embedStream(embedUrl, itemEl) {
             document.querySelectorAll('.stream-item').forEach(el => el.style.background = '');
             if (itemEl) itemEl.style.background = 'rgba(0,230,118,0.08)';
@@ -3116,6 +3188,7 @@
             const _eu = safeUrl(embedUrl);
             pw.innerHTML =
                 `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="origin"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="buffer-prompt" class="buffer-prompt" style="display:none"><span>Still buffering?</span><button class="buffer-skip-btn" onclick="skipToNext('buffer')">⏭ Next source</button></div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
+            renderStreamSwitcher();
             updateHealthBadges();
 
             if (IS_IOS && isIosWeakHost(embedUrl)) showToast('This player often won\'t play inside iPhone Safari. Use ↗ Open stream in new tab');
