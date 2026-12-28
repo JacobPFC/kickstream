@@ -2942,7 +2942,7 @@
 
         function getPosterUrl(match) {
             if (getSetting('posters', true) === false) return null;
-            if (match.thumbnail) return match.thumbnail;                       // StreamFree-style direct URL
+            if (match.thumbnail) return match.thumbnail;                       // direct thumbnail URL if provided
             if (match.poster) {                                                // event poster (proxied path)
                 if (/^https?:\/\//i.test(match.poster)) return match.poster;
                 const p = match.poster.startsWith('/') ? match.poster : '/' + match.poster;
