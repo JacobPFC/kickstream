@@ -2351,7 +2351,6 @@
             <span class="sp-label">Streams</span>
             <div class="sp-row"><span>Auto-play streams</span><label class="sp-toggle"><input type="checkbox" id="sp-autoplay" onchange="saveSetting('autoplay',this.checked)" checked><span class="sp-toggle-slider"></span></label></div>
             <div class="sp-row"><span>Prefer HD streams</span><label class="sp-toggle"><input type="checkbox" id="sp-prefer-hd" onchange="saveSetting('preferHD',this.checked)" checked><span class="sp-toggle-slider"></span></label></div>
-            <div class="sp-row"><span>Auto-skip buffering streams</span><label class="sp-toggle"><input type="checkbox" id="sp-autoskip" onchange="saveSetting('autoSkipBuffer',this.checked)" checked><span class="sp-toggle-slider"></span></label></div>
             <div class="sp-row"><span>Hide finished matches</span><label class="sp-toggle"><input type="checkbox" id="sp-hide-finished" onchange="saveSetting('hideFinished',this.checked)"><span class="sp-toggle-slider"></span></label></div>
         </div>
         <div class="sp-section">
@@ -3228,7 +3227,7 @@
             const pw = document.getElementById('player-wrap');
             const _eu = safeUrl(embedUrl);
             pw.innerHTML =
-                `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="origin"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="buffer-prompt" class="buffer-prompt" style="display:none"><span>Buffering — switching in <b id="buffer-count">8</b>s</span><button class="buffer-skip-btn" onclick="skipToNext('buffer')">⏭ Now</button><button class="buffer-keep-btn" onclick="keepWatching()">Keep watching</button></div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
+                `<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" referrerpolicy="origin"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
             renderStreamSwitcher();
             updateHealthBadges();
 
@@ -3245,14 +3244,9 @@
                 if (settled) return; settled = true; clearTimeout(streamLoadTimer);
                 const l = document.getElementById('stream-loading'); if (l) l.style.display = 'none';
                 setHealth(embedUrl, 'live');
-                // Shell loaded, but cross-origin video state is invisible. 10s later, if the
-                // user hasn't tapped "Keep watching" and another source exists, auto-skip
-                // (a loaded-but-stalled/offline embed looks identical to a working one here).
-                if (bufferTimer) clearTimeout(bufferTimer);
-                if (getSetting('autoSkipBuffer', true)) bufferTimer = setTimeout(() => {
-                    if (nextUntriedStream() === -1) return;              // nothing to skip to
-                    startBufferCountdown(8);
-                }, 10000);
+                // Shell loaded. Cross-origin iframes expose no playback state, so we do NOT
+                // guess "buffering" on a loaded stream (that caused false skips). Manual skip
+                // stays available via the on-video switcher / Next-source controls.
             });
             // Never loaded within 10s → treat as dead and auto-skip.
             streamLoadTimer = setTimeout(() => {
@@ -3262,22 +3256,6 @@
             }, 10000);
         }
 
-        function startBufferCountdown(secs) {
-            const bp = document.getElementById('buffer-prompt'); if (!bp || !document.getElementById('stream-iframe')) return;
-            bp.style.display = 'flex';
-            let n = secs; const cEl = document.getElementById('buffer-count'); if (cEl) cEl.textContent = n;
-            if (bufferCountdownTimer) clearInterval(bufferCountdownTimer);
-            bufferCountdownTimer = setInterval(() => {
-                n--; const el = document.getElementById('buffer-count'); if (el) el.textContent = n;
-                if (n <= 0) { clearInterval(bufferCountdownTimer); bufferCountdownTimer = null; skipToNext('buffer'); }
-            }, 1000);
-        }
-        function keepWatching() {
-            if (bufferTimer) clearTimeout(bufferTimer);
-            if (bufferCountdownTimer) clearInterval(bufferCountdownTimer); bufferCountdownTimer = null;
-            const bp = document.getElementById('buffer-prompt'); if (bp) bp.style.display = 'none';
-            if (currentStreams[currentStreamIndex]) setHealth(currentStreams[currentStreamIndex].embedUrl, 'live');
-        }
 
         function skipToNext(reason) {
             if (bufferTimer) clearTimeout(bufferTimer);
@@ -3499,7 +3477,6 @@
             document.getElementById('sp-default-sport').value = getSetting('defaultSport', 'all');
             document.getElementById('sp-autoplay').checked = getSetting('autoplay', true);
             document.getElementById('sp-prefer-hd').checked = getSetting('preferHD', true);
-            document.getElementById('sp-autoskip').checked = getSetting('autoSkipBuffer', true);
             document.getElementById('sp-hide-finished').checked = getSetting('hideFinished', false);
             document.getElementById('sp-compact').checked = getSetting('compact', false);
             document.getElementById('sp-reduce-motion').checked = getSetting('reduceMotion', false);
