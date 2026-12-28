@@ -2462,6 +2462,19 @@
             });
             return found ? found._iframe : null;
         }
+        // Full PPV quality ladder (HD + SD + alternates) for a match
+        function ppvStreamsFor(match, ppvList) {
+            if (match._ppvto && match._ppvStreams && match._ppvStreams.length) return match._ppvStreams;
+            const mk = simplify(match.title);
+            const found = ppvList.find(p => {
+                if (!p._ppvStreams || !p._ppvStreams.length) return false;
+                const pk = simplify(p.title);
+                const sh = mk.length < pk.length ? mk : pk,
+                    lo = mk.length < pk.length ? pk : mk;
+                return lo.includes(sh) && sh.length > 5;
+            });
+            return found ? found._ppvStreams : [];
+        }
 
         // Unified merge: appends items from `incoming` that don't title-match anything in `primary`
         function mergeSource(primary, incoming) {
@@ -2495,6 +2508,14 @@
                         const ended = s.ends_at && s.ends_at * 1000 < Date.now() && !s.always_live && !s
                             .allowpaststreams;
                         if (ended) return;
+                        // Full quality ladder: main stream + every substream (HD/SD/alternates)
+                        const subs = Array.isArray(s.substreams) ? s.substreams : [];
+                        const rawLadder = [{ iframe: s.iframe, source_tag: s.source_tag, locale: s.locale, name: s.name }, ...subs.map(ss => ({ iframe: ss.iframe, source_tag: ss.source_tag, locale: ss.locale, name: ss.name }))];
+                        const ladder = rawLadder.filter(x => x.iframe).map((x, i) => {
+                            const tag = x.source_tag || '';
+                            const quality = /\bSD\b/i.test(tag) ? 'SD' : /\bHD\b/i.test(tag) ? 'HD' : '';
+                            return { source: 'ppvto', _source: 'ppvto', embedUrl: x.iframe, language: (x.locale || 'en').toUpperCase(), hd: quality === 'HD' || (!quality && i === 0), quality, streamNo: i + 1 };
+                        });
                         flat.push({
                             _ppvto: true,
                             id: 'ppvto_' + s.id,
@@ -2507,6 +2528,7 @@
                             alwaysLive: !!s.always_live,
                             sources: [],
                             _iframe: s.iframe || null,
+                            _ppvStreams: ladder,
                             teams: ppvExtractTeams(s.name || ''),
                         });
                     });
@@ -3000,7 +3022,7 @@
             const body = document.createElement('div');
             body.className = 'card-body';
             // Count streams accurately: sources + PPV iframe if present
-            const streamCount = (match.sources?.length || 0) + (match._ppvto && match._iframe ? 1 : 0);
+            const streamCount = (match.sources?.length || 0) + (match._ppvStreams?.length || (match._ppvto && match._iframe ? 1 : 0));
             body.innerHTML =
                 `<div class="card-title">${esc(match.title)}</div><div class="card-meta"><span>${streamCount} stream${streamCount!==1?'s':''}</span><span>${ts}</span></div>`;
             const bw = document.createElement('div');
@@ -3070,9 +3092,15 @@
             ]);
 
             let streams = [...primaryStreams];
-            const ppvIframe = ppvMatchFor(match, ppvAll);
-            if (ppvIframe) {
-                streams.push({ language: 'PPV.st', streamNo: 1, hd: false, _source: 'ppvto', embedUrl: ppvIframe });
+            const ppvLadder = ppvStreamsFor(match, ppvAll);
+            if (ppvLadder.length) {
+                ppvLadder.forEach((s, i) => streams.push({
+                    language: s.quality ? `PPV.st ${s.quality}` : 'PPV.st',
+                    streamNo: i + 1, hd: !!s.hd, _source: 'ppvto', embedUrl: s.embedUrl
+                }));
+            } else {
+                const ppvIframe = ppvMatchFor(match, ppvAll);
+                if (ppvIframe) streams.push({ language: 'PPV.st', streamNo: 1, hd: false, _source: 'ppvto', embedUrl: ppvIframe });
             }
             if (match.sources && match.sources.length) {
                 match.sources.forEach(s => {
@@ -3103,9 +3131,8 @@
                 }
             }
 
-            if (getSetting('preferHD', true)) streams.sort((a, b) => { if (a._source === 'ppvto') return -1; if (b
-                    ._source === 'ppvto') return 1; if (a._source === 'watchfooty') return -1; if (b._source ===
-                    'watchfooty') return 1; return (b.hd ? 1 : 0) - (a.hd ? 1 : 0); });
+            if (getSetting('preferHD', true)) { const srcRank = s => s._source === 'ppvto' ? 0 : s._source === 'watchfooty' ? 1 : 2;
+                streams.sort((a, b) => { const r = srcRank(a) - srcRank(b); if (r) return r; return (b.hd ? 1 : 0) - (a.hd ? 1 : 0); }); }
 
             if (!streams.length) {
                 document.getElementById('stream-list').innerHTML = '<div class="no-streams">No streams found</div>';
@@ -3480,7 +3507,7 @@
             matches.forEach(match => { const el = document.createElement('div');
                 el.className = 'search-ov-item'; const t = new Date(match.date).toLocaleTimeString([], { hour: '2-digit',
                         minute: '2-digit' });
-                const sc = (match.sources?.length || 0) + (match._ppvto && match._iframe ? 1 : 0);
+                const sc = (match.sources?.length || 0) + (match._ppvStreams?.length || (match._ppvto && match._iframe ? 1 : 0));
                 el.innerHTML =
                     `<span class="sport-emoji" style="font-size:1.2rem">${SPORT_ICONS[match.category]||'🎯'}</span><div><div class="search-ov-title">${esc(match.title)}</div><div class="search-ov-meta">${t} · ${sc} stream${sc!==1?'s':''}</div></div>`;
                 el.addEventListener('click', () => { document.getElementById('search-overlay').classList.remove(
