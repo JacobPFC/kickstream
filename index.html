@@ -6,9 +6,10 @@
 <title>KickStream — Live Sports</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://embedsports.top">
-<link rel="dns-prefetch" href="https://embedsports.top">
-<link rel="preconnect" href="https://cold-term-f5a2.sebythewilly.workers.dev">
+<link rel="preconnect" href="https://api.ppv.st">
+<link rel="preconnect" href="https://static.ppvservices.st">
+<link rel="preconnect" href="https://streamer.st">
+<link rel="dns-prefetch" href="https://streamer.st">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.ably.com/lib/ably.min-2.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.7/dist/hls.min.js"></script>
@@ -105,6 +106,19 @@ header{position:fixed;top:0;left:0;right:0;z-index:200;background:rgba(10,14,19,
 .close-btn:hover{color:var(--text);border-color:var(--muted);}
 .player-blocked{position:absolute;inset:0;background:rgba(8,12,16,0.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:2rem;text-align:center;}
 .player-blocked p{color:var(--muted);font-size:0.85rem;}
+.health-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:5px;vertical-align:middle;flex:none;}
+.health-dot.live{background:var(--accent);box-shadow:0 0 5px var(--accent);}
+.health-dot.dead{background:var(--live);}
+.health-dot.unknown{background:var(--muted);opacity:.45;}
+.stream-item.playing{background:rgba(0,230,118,0.08);}
+.stream-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(8,12,16,0.82);color:var(--muted);font-size:0.82rem;z-index:3;}
+.stream-switch-bar{position:absolute;top:0;left:0;right:0;display:flex;gap:6px;flex-wrap:wrap;padding:8px;z-index:6;opacity:0;transition:opacity .2s;pointer-events:none;background:linear-gradient(rgba(0,0,0,0.65),transparent);}
+.player-iframe-wrap:hover .stream-switch-bar,.stream-switch-bar:focus-within{opacity:1;}
+@media (hover:none){.stream-switch-bar{opacity:1;}}
+.stream-switch-bar .ssb-chip{pointer-events:auto;background:rgba(8,12,16,0.85);border:1px solid var(--border);color:#fff;font-family:'DM Sans',sans-serif;font-size:0.7rem;padding:4px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;line-height:1;}
+.stream-switch-bar .ssb-chip.active{background:var(--accent);color:#04120a;border-color:var(--accent);font-weight:700;}
+.stream-switch-bar .ssb-chip b{color:var(--live);margin-left:3px;}
+.stream-switch-bar .ssb-next{background:var(--accent);color:#04120a;font-weight:700;border-color:var(--accent);}
 .open-tab-btn{background:rgba(0,230,118,0.1);color:var(--accent);border:1px solid rgba(0,230,118,0.3);padding:8px 20px;border-radius:8px;font-size:0.85rem;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;text-decoration:none;transition:all 0.2s;}
 .stream-item-btns{display:flex;border-bottom:1px solid rgba(30,45,61,0.5);}
 .stream-newtab-btn{padding:8px 10px;background:var(--surface);border-left:1px solid var(--border);color:var(--muted);font-size:0.7rem;cursor:pointer;transition:all 0.15s;text-decoration:none;display:flex;align-items:center;}
@@ -119,7 +133,7 @@ header{position:fixed;top:0;left:0;right:0;z-index:200;background:rgba(10,14,19,
 .match-card:hover{border-color:#2a3d52;transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,0.4);}
 .match-card.live-card{border-color:rgba(255,23,68,0.25);}
 .match-card.fav-card{border-color:rgba(255,214,0,0.3);}
-.card-poster{aspect-ratio:16/9;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:url('https://cdn.discordapp.com/attachments/1403059641646190642/1484304147682689175/KickStream.png?ex=69bdbd75&is=69bc6bf5&hm=0322c9da1160baa41142251f91675bfdd32a150eabff600947898b30a698c62f&') center/cover;}
+.card-poster{aspect-ratio:16/9;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:url('kickstream_logo.png') center/cover;}
 .card-poster::before{content:'';position:absolute;inset:0;background:rgba(5,10,18,0.55);z-index:0;}
 .card-poster-teams{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;width:100%;}
 .poster-badge{width:44px;height:44px;background:rgba(0,0,0,0.6);border:2px solid rgba(255,255,255,0.2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;font-weight:700;color:#fff;flex-shrink:0;font-family:'Bebas Neue',sans-serif;backdrop-filter:blur(4px);}
@@ -352,10 +366,6 @@ body.no-ads .main{padding-bottom:1.5rem;}
   <div class="header-right">
     <button class="mobile-search-btn" onclick="openSearchOverlay()">🔍</button>
     <button class="settings-gear-btn" onclick="openSettings()">⚙️ Settings</button>
-    <a class="discord-btn" href="https://discord.gg/ZnpTZE4jMu" target="_blank" rel="noopener noreferrer">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
-      Discord
-    </a>
     <div class="live-pill"><div class="live-dot"></div><span id="live-count">—</span> LIVE</div>
   </div>
 </header>
@@ -503,7 +513,6 @@ body.no-ads .main{padding-bottom:1.5rem;}
 </div>
 
 <script>
-const W='https://cold-term-f5a2.sebythewilly.workers.dev';
 const ABLY_KEY='uhrUrw.0fhsnA:Ao7bwXB6clXBCqWcRc_r__G7WF5GbxybcjltqUZagEw';
 const SPORT_ICONS={football:'⚽',basketball:'🏀',tennis:'🎾',hockey:'🏒',baseball:'⚾',mma:'🥊',boxing:'🥊',rugby:'🏉',volleyball:'🏐',cricket:'🏏',golf:'⛳',motorsport:'🏎️',cycling:'🚴',darts:'🎯',other:'🎯',fight:'🥊'};
 const SPORT_NAMES={football:'Football',basketball:'Basketball',tennis:'Tennis',hockey:'Hockey',baseball:'Baseball',mma:'MMA',boxing:'Boxing',rugby:'Rugby',volleyball:'Volleyball',cricket:'Cricket',golf:'Golf',motorsport:'Motorsport',cycling:'Cycling',darts:'Darts',other:'Other',fight:'Fight'};
@@ -527,7 +536,7 @@ function renderFavs(){
   favs.forEach(name=>{
     const isLive=allMatches.some(m=>currentFilter==='live'&&(m.teams?.home?.name===name||m.teams?.away?.name===name));
     const chip=document.createElement('div');chip.className='fav-chip';
-    chip.innerHTML=`${isLive?'<div class="live-dot"></div>':'⭐'} ${name} <span class="fav-chip-remove">✕</span>`;
+    chip.innerHTML=`${isLive?'<div class="live-dot"></div>':'⭐'} ${esc(name)} <span class="fav-chip-remove">✕</span>`;
     chip.addEventListener('click',e=>{
       if(e.target.classList.contains('fav-chip-remove')){toggleFav(name);return;}
       document.getElementById('search-input').value=name;filterSearch(name);
@@ -600,11 +609,12 @@ function publishSync(embedUrl){if(partyRole!=='host'||!partyChannel)return;party
 function sendChat(){const inp=document.getElementById('party-chat-input');const t=inp.value.trim();if(!t||!partyChannel)return;partyChannel.publish('chat',{name:partyUserName,text:t});inp.value='';}
 function addChatMsg(name,text){const m=document.getElementById('party-chat-msgs');const el=document.createElement('div');el.className='party-msg';el.innerHTML=`<span class="msg-name">${esc(name)}</span>${esc(text)}`;m.appendChild(el);m.scrollTop=m.scrollHeight;}
 function addSystemMsg(text){const m=document.getElementById('party-chat-msgs');const el=document.createElement('div');el.className='party-msg system';el.textContent=text;m.appendChild(el);m.scrollTop=m.scrollHeight;}
-function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function safeUrl(u){u=String(u==null?'':u);return /^https?:\/\//i.test(u)?u:'';}
 function openNameModal(){document.getElementById('name-modal').classList.add('open');setTimeout(()=>document.getElementById('name-modal-input').focus(),100);document.getElementById('name-modal-input').value=partyUserName;}
 function confirmName(){const name=document.getElementById('name-modal-input').value.trim()||'Guest';partyUserName=name;localStorage.setItem('ks_party_name',name);document.getElementById('name-modal').classList.remove('open');if(pendingPartyJoin==='host'){pendingPartyJoin=null;startParty();}else if(pendingPartyJoin){const id=pendingPartyJoin;pendingPartyJoin=null;joinPartyFlow(id);}}
 document.getElementById('name-modal-input').addEventListener('keydown',e=>{if(e.key==='Enter')confirmName();});
-async function joinPartyFlow(id){await joinParty(id);const matchId=new URLSearchParams(location.search).get('match');if(matchId){try{const ms=await fetch(W+'/api/matches/all').then(r=>r.json());const m=ms.find(x=>x.id===matchId);if(m)openMatch(m);}catch(e){}}}
+async function joinPartyFlow(id){await joinParty(id);const matchId=new URLSearchParams(location.search).get('match');if(matchId){try{const {matches}=await fetchPPVMatches();const m=matches.find(x=>x.id===matchId);if(m)openMatch(m);}catch(e){}}}
 
 // ── MAIN ──
 function filterSearch(q){q=q.toLowerCase().trim();document.querySelectorAll('.match-card').forEach(c=>{const t=c.querySelector('.card-title')?.textContent.toLowerCase()||'';c.style.display=(!q||t.includes(q))?'':'none';});}
@@ -622,14 +632,10 @@ function selectSport(sport,btn){
   document.getElementById('search-input').value='';closePlayer();buildLeagueList(allMatches);renderMatches(allMatches);
 }
 
-function getEndpoint(){if(currentFilter==='live')return W+'/api/matches/live';if(currentFilter==='today')return W+'/api/matches/all-today';return W+'/api/matches/all';}
-
-async function loadSports(){
-  try{
-    const sports=await fetch(W+'/api/sports').then(r=>r.json());
-    const sidebar=document.getElementById('sidebar'),leagueSection=document.getElementById('league-section');
-    sports.forEach(sport=>{const btn=document.createElement('button');btn.className='sport-link';btn.dataset.sport=sport.id;btn.innerHTML=`<span class="sport-icon">${SPORT_ICONS[sport.id]||'🎯'}</span> ${sport.name} <span class="sport-count" id="count-${sport.id}">—</span>`;btn.onclick=()=>selectSport(sport.id,btn);sidebar.insertBefore(btn,leagueSection);});
-  }catch(e){}
+function filterByView(matches){
+  if(currentFilter==='live')return matches.filter(m=>m._live);
+  if(currentFilter==='today'){const s=new Date();s.setHours(0,0,0,0);const e=new Date();e.setHours(23,59,59,999);return matches.filter(m=>m._live||(m.date>=s.getTime()&&m.date<=e.getTime()));}
+  return matches;
 }
 
 // ── API CACHE ──
@@ -640,10 +646,11 @@ async function loadMatches(){
   if(channelsView)return;
   document.getElementById('matches-container').innerHTML=`<div class="skel-grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
   try{
-    allMatches=await cachedFetch(getEndpoint());
-    if(currentFilter==='live')document.getElementById('live-count').textContent=allMatches.length;
+    const {matches}=await fetchPPVMatches();
+    document.getElementById('live-count').textContent=matches.filter(m=>m._live).length;
+    allMatches=filterByView(matches);
     updateSidebarCounts(allMatches);buildLeagueList(allMatches);renderFavs();renderMatches(allMatches);
-  }catch(e){document.getElementById('matches-container').innerHTML=`<div class="empty"><p>Could not load matches.</p><p style="margin-top:10px;font-size:0.8rem;color:#4a6280">🇬🇧 UK users need a VPN — try <a href="https://1.1.1.1" target="_blank" style="color:#00e676">Cloudflare WARP</a></p></div>`;}
+  }catch(e){document.getElementById('matches-container').innerHTML=`<div class="empty"><p>Could not load matches.</p><p style="margin-top:10px;font-size:0.8rem;color:#4a6280">🇬🇧 UK users may need a VPN — try <a href="https://1.1.1.1" target="_blank" style="color:#00e676">Cloudflare WARP</a></p></div>`;}
 }
 
 function updateSidebarCounts(matches){const counts={};matches.forEach(m=>{counts[m.category]=(counts[m.category]||0)+1;});document.getElementById('count-all').textContent=matches.length;Object.entries(counts).forEach(([s,c])=>{const el=document.getElementById('count-'+s);if(el)el.textContent=c;});}
@@ -660,7 +667,7 @@ function renderMatches(matches){
   const groups={};filtered.forEach(m=>{if(!groups[m.category])groups[m.category]=[];groups[m.category].push(m);});
   const container=document.createElement('div');
   Object.entries(groups).forEach(([sport,sportMatches])=>{
-    const section=document.createElement('div');section.className='sport-section';section.innerHTML=`<div class="sport-section-title"><span>${SPORT_ICONS[sport]||'🎯'}</span> ${SPORT_NAMES[sport]||sport} <span class="sport-section-count">${sportMatches.length}</span></div>`;
+    const section=document.createElement('div');section.className='sport-section';section.innerHTML=`<div class="sport-section-title"><span>${SPORT_ICONS[sport]||'🎯'}</span> ${esc(SPORT_NAMES[sport]||sport)} <span class="sport-section-count">${sportMatches.length}</span></div>`;
     const grid=document.createElement('div');grid.className='matches-grid';sportMatches.forEach(match=>grid.appendChild(buildCard(match,isLiveFilter)));section.appendChild(grid);container.appendChild(section);
   });
   document.getElementById('matches-container').innerHTML='';document.getElementById('matches-container').appendChild(container);startCountdownTimers();
@@ -678,8 +685,9 @@ function buildCard(match,isLive){
   const countdownEl=isUpcoming?`<div class="card-countdown" data-countdown="${matchTime}">…</div>`:'';
   const favBtnHtml=(homeName||awayName)?`<button class="card-fav-btn${isFavMatch?' active':''}" title="${isFavMatch?'Remove':'Add'} favourite">${isFavMatch?'⭐':'☆'}</button>`:'';
   const top=document.createElement('div');top.className='card-poster';
-  top.innerHTML=`<div class="card-poster-teams"><div class="poster-badge">${homeName?homeName[0].toUpperCase():'?'}</div><div class="poster-vs">VS</div><div class="poster-badge">${awayName?awayName[0].toUpperCase():'?'}</div></div>${tag}${countdownEl}${favBtnHtml}`;
-  const body=document.createElement('div');body.className='card-body';body.innerHTML=`<div class="card-title">${match.title}</div><div class="card-meta"><span>${match.sources?.length||0} stream${match.sources?.length!==1?'s':''}</span><span>${timeStr}</span></div>`;
+  const _pu=safeUrl(match.poster);if(_pu){top.style.backgroundImage=`url("${encodeURI(_pu)}")`;top.style.backgroundSize='cover';top.style.backgroundPosition='center';}
+  top.innerHTML=`${tag}${countdownEl}${favBtnHtml}`;
+  const body=document.createElement('div');body.className='card-body';body.innerHTML=`<div class="card-title">${esc(match.title)}</div><div class="card-meta"><span>${match.sources?.length||0} stream${match.sources?.length!==1?'s':''}</span><span>${timeStr}</span></div>`;
   const btnWrap=document.createElement('div');btnWrap.className='card-footer-btns';
   const watchBtn=document.createElement('button');watchBtn.className='card-watch';watchBtn.textContent='▶ Watch';watchBtn.addEventListener('click',e=>{e.stopPropagation();openMatch(match);});
   const shareBtn=document.createElement('button');shareBtn.className='card-share';shareBtn.textContent='🔗';shareBtn.title='Copy link';shareBtn.addEventListener('click',e=>{e.stopPropagation();const url=location.origin+location.pathname+'?match='+match.id;navigator.clipboard.writeText(url).then(()=>showToast('Link copied!')).catch(()=>prompt('Copy:',url));});
@@ -696,26 +704,50 @@ async function openMatch(match){
   currentItem=match;history.pushState({matchId:match.id},'',(partyId?'?party='+partyId+'&':'?')+'match='+match.id);
   document.getElementById('now-playing-title').textContent=match.title;document.getElementById('player-section').classList.add('visible');document.getElementById('player-section').scrollIntoView({behavior:'smooth',block:'start'});
   const tr=document.getElementById('teams-row');
-  if(match.teams?.home||match.teams?.away){const hn=match.teams?.home?.name||'',an=match.teams?.away?.name||'';tr.innerHTML=`<div class="team-col"><div class="team-badge-sm ph">${hn?hn[0].toUpperCase():'?'}</div><div class="team-nm">${hn}</div></div><div class="vs-sm">VS</div><div class="team-col"><div class="team-badge-sm ph">${an?an[0].toUpperCase():'?'}</div><div class="team-nm">${an}</div></div>`;tr.style.display='flex';}else tr.style.display='none';
+  if(match.teams?.home||match.teams?.away){const hn=match.teams?.home?.name||'',an=match.teams?.away?.name||'';tr.innerHTML=`<div class="team-col"><div class="team-badge-sm ph">${hn?esc(hn[0].toUpperCase()):'?'}</div><div class="team-nm">${esc(hn)}</div></div><div class="vs-sm">VS</div><div class="team-col"><div class="team-badge-sm ph">${an?esc(an[0].toUpperCase()):'?'}</div><div class="team-nm">${esc(an)}</div></div>`;tr.style.display='flex';}else tr.style.display='none';
   document.getElementById('player-wrap').innerHTML=`<div class="player-placeholder"><div class="spinner"></div>Loading...</div>`;document.getElementById('stream-list').innerHTML=`<div class="no-streams"><span class="spinner"></span>Fetching...</div>`;
-  const sources=match.sources||[];
-  if(!sources.length){document.getElementById('stream-list').innerHTML='<div class="no-streams">No streams available</div>';document.getElementById('player-wrap').innerHTML=`<div class="player-placeholder"><span>No streams available</span></div>`;return;}
-  const results=await Promise.all(sources.map(s=>fetch(`${W}/api/stream/${s.source}/${s.id}`).then(r=>r.json()).then(data=>(Array.isArray(data)?data:[]).map(st=>({...st,_source:s.source,embedUrl:`https://embedsports.top/embed/${s.source}/${s.id}/${st.streamNo||1}`}))).catch(()=>[])));
-  let streams=results.flat();if(getSetting('preferHD',true))streams.sort((a,b)=>(b.hd?1:0)-(a.hd?1:0));
-  if(!streams.length){document.getElementById('stream-list').innerHTML='<div class="no-streams">No streams found</div>';document.getElementById('player-wrap').innerHTML=`<div class="player-placeholder"><span>No streams right now</span></div>`;return;}
-  currentStreams=streams;currentStreamIndex=0;
+  let streams=(match.sources||[]).slice();if(getSetting('preferHD',true))streams.sort((a,b)=>(b.hd?1:0)-(a.hd?1:0));
+  if(!streams.length){document.getElementById('stream-list').innerHTML='<div class="no-streams">No streams available</div>';document.getElementById('player-wrap').innerHTML=`<div class="player-placeholder"><span>No streams available</span></div>`;return;}
+  currentStreams=streams;currentStreamIndex=0;triedStreams=new Set();
   const list=document.getElementById('stream-list');list.innerHTML='';
-  streams.forEach((s,i)=>{const item=document.createElement('div');item.className='stream-item';item.dataset.index=i;item.innerHTML=`<div class="stream-lang">${s.language||'Stream'} #${s.streamNo||i+1}</div>${s.hd?'<div class="stream-hd">HD</div>':''}<div class="stream-src">${s._source||''}</div>`;item.addEventListener('click',()=>{currentStreamIndex=i;embedStream(s.embedUrl,item);});const nt=document.createElement('a');nt.className='stream-newtab-btn';nt.href=s.embedUrl;nt.target='_blank';nt.rel='noopener noreferrer';nt.innerHTML='↗';const wrap=document.createElement('div');wrap.className='stream-item-btns';wrap.appendChild(item);wrap.appendChild(nt);list.appendChild(wrap);});
+  streams.forEach((s,i)=>{const item=document.createElement('div');item.className='stream-item';item.dataset.index=i;item.innerHTML=`<div class="stream-lang"><span class="health-dot ${getHealth(s.embedUrl)}"></span>${esc(s.language||'Stream')} #${esc(s.streamNo||i+1)}</div>${s.hd?'<div class="stream-hd">HD</div>':''}<div class="stream-src">${esc(s._source||'')}</div>`;item.addEventListener('click',()=>switchStream(i));const nt=document.createElement('a');nt.className='stream-newtab-btn';nt.href=safeUrl(s.embedUrl);nt.target='_blank';nt.rel='noopener noreferrer';nt.innerHTML='↗';const wrap=document.createElement('div');wrap.className='stream-item-btns';wrap.appendChild(item);wrap.appendChild(nt);list.appendChild(wrap);});
   if(streams[0]?.embedUrl)embedStream(streams[0].embedUrl,list.querySelector('.stream-item'));
 }
 
+// ── STREAM HEALTH + AUTO-RETRY ──
+const STREAM_HEALTH_TTL=10*60*1000;
+let streamHealth={};try{streamHealth=JSON.parse(localStorage.getItem('streamHealth')||'{}');}catch(e){}
+let triedStreams=new Set(),streamLoadTimer=null;
+function getHealth(url){const h=streamHealth[url];if(!h)return'unknown';if(Date.now()-h.t>STREAM_HEALTH_TTL){delete streamHealth[url];return'unknown';}return h.s;}
+function setHealth(url,s){streamHealth[url]={s,t:Date.now()};try{localStorage.setItem('streamHealth',JSON.stringify(streamHealth));}catch(e){}updateHealthBadges();}
+function updateHealthBadges(){if(!currentStreams)return;currentStreams.forEach((s,i)=>{const h=getHealth(s.embedUrl);const d1=document.querySelector(`.stream-item[data-index="${i}"] .health-dot`);if(d1)d1.className='health-dot '+h;const d2=document.querySelector(`.ssb-chip[data-index="${i}"] .health-dot`);if(d2)d2.className='health-dot '+h;});}
+function nextUntriedStream(){for(let i=0;i<currentStreams.length;i++){if(!triedStreams.has(i)&&getHealth(currentStreams[i].embedUrl)!=='dead')return i;}for(let i=0;i<currentStreams.length;i++){if(!triedStreams.has(i))return i;}return-1;}
+
 function embedStream(embedUrl,itemEl){
-  document.querySelectorAll('.stream-item').forEach(el=>el.style.background='');if(itemEl)itemEl.style.background='rgba(0,230,118,0.08)';
+  document.querySelectorAll('.stream-item').forEach(el=>el.classList.remove('playing'));if(itemEl)itemEl.classList.add('playing');
+  triedStreams.add(currentStreamIndex);
   const pw=document.getElementById('player-wrap');
-  pw.innerHTML=`<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${embedUrl}" allow="autoplay; fullscreen; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no"></iframe><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${embedUrl}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
+  const _eu=safeUrl(embedUrl);pw.innerHTML=`<div class="player-iframe-wrap"><iframe id="stream-iframe" src="${esc(_eu)}" allow="autoplay; fullscreen; encrypted-media" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no"></iframe><div id="stream-loading" class="stream-loading"><span class="spinner"></span>Connecting…</div><div id="player-blocked" style="display:none" class="player-blocked"><p>Stream can't be embedded.</p><a class="open-tab-btn" href="${esc(_eu)}" target="_blank" rel="noopener noreferrer">↗ Open in New Tab</a></div></div>`;
+  renderStreamSwitcher();updateHealthBadges();
   publishSync(embedUrl);
-  setTimeout(()=>{const iframe=document.getElementById('stream-iframe'),blocked=document.getElementById('player-blocked');if(!iframe||!blocked)return;let failed=false;try{const doc=iframe.contentDocument||iframe.contentWindow?.document;if(!doc||doc.URL==='about:blank')failed=true;}catch(e){}if(failed){if(currentStreams.length>1&&currentStreamIndex<currentStreams.length-1){currentStreamIndex++;const ns=currentStreams[currentStreamIndex];const ni=document.querySelector(`.stream-item[data-index="${currentStreamIndex}"]`);showToast(`Switching to stream ${currentStreamIndex+1}`);embedStream(ns.embedUrl,ni);}else{iframe.style.display='none';blocked.style.display='flex';}}},3000);
+  const iframe=document.getElementById('stream-iframe');let settled=false;
+  if(streamLoadTimer)clearTimeout(streamLoadTimer);
+  iframe.addEventListener('load',()=>{if(settled)return;settled=true;clearTimeout(streamLoadTimer);const l=document.getElementById('stream-loading');if(l)l.style.display='none';setHealth(embedUrl,'live');});
+  streamLoadTimer=setTimeout(()=>{if(settled)return;settled=true;setHealth(embedUrl,'dead');const l=document.getElementById('stream-loading');if(l)l.style.display='none';
+    const next=nextUntriedStream();
+    if(next!==-1){triedStreams.add(next);currentStreamIndex=next;const ns=currentStreams[next],ni=document.querySelector(`.stream-item[data-index="${next}"]`);showToast(`Stream dead — trying source ${next+1}`);embedStream(ns.embedUrl,ni);}
+    else{if(iframe)iframe.style.display='none';const blocked=document.getElementById('player-blocked');if(blocked)blocked.style.display='flex';}
+  },8000);
 }
+function renderStreamSwitcher(){
+  if(!currentStreams||currentStreams.length<2)return;
+  const wrap=document.querySelector('.player-iframe-wrap');if(!wrap)return;
+  const bar=document.createElement('div');bar.className='stream-switch-bar';
+  const next=document.createElement('button');next.className='ssb-chip ssb-next';next.innerHTML='⏭ Next';next.title='Next source';next.onclick=()=>switchStream((currentStreamIndex+1)%currentStreams.length);bar.appendChild(next);
+  currentStreams.forEach((s,i)=>{const c=document.createElement('button');c.className='ssb-chip'+(i===currentStreamIndex?' active':'');c.dataset.index=i;c.innerHTML=`<span class="health-dot ${getHealth(s.embedUrl)}"></span>${esc(s.language||'Stream')} #${esc(s.streamNo||i+1)}${s.hd?' <b>HD</b>':''}`;c.onclick=()=>switchStream(i);bar.appendChild(c);});
+  wrap.appendChild(bar);
+}
+function switchStream(i){if(i===currentStreamIndex&&document.getElementById('stream-iframe'))return;triedStreams=new Set();currentStreamIndex=i;const s=currentStreams[i];const item=document.querySelector(`.stream-item[data-index="${i}"]`);embedStream(s.embedUrl,item);}
 function embedStreamDirect(embedUrl){document.getElementById('player-wrap').innerHTML=`<div class="player-iframe-wrap"><iframe src="${embedUrl}" allow="autoplay; fullscreen; encrypted-media" allowfullscreen scrolling="no"></iframe></div>`;}
 
 function closePlayer(){
@@ -735,7 +767,7 @@ async function showChannels(btn){
   channelsView=true;
   document.querySelectorAll('.filter-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
   closePlayer();document.getElementById('search-input').value='';
-  document.getElementById('channel-search-bar').style.display='block';document.getElementById('channel-search-input').value='';
+  document.getElementById('channel-search-bar').style.display='block';document.getElementById('channel-search-input').value='';document.getElementById('channel-search-input').placeholder='Search channels...';
   if(channelsLoaded){
     if(document.querySelector('.channels-grid'))return;
     channelsLoaded=false;
@@ -750,7 +782,7 @@ async function showChannels(btn){
     const channels=(chData.channels||[]).filter(ch=>ch.status==='online'&&ch.url).map(ch=>({...ch,live:nowShowing[ch.code]||null,totalViewers:nowShowing[ch.code]?.viewers||parseInt(ch.viewers)||0})).sort((a,b)=>b.totalViewers-a.totalViewers);
     const liveChannels=channels.filter(ch=>ch.live);
     const container=document.createElement('div');
-    function buildChannelCard(ch){const card=document.createElement('div');card.className='channel-card'+(ch.live?' channel-live':'');const logo=ch.image?`<img class="channel-logo" src="${ch.image}" alt="" loading="lazy" onerror="this.style.display='none'">`:`<div style="font-size:1.5rem">📺</div>`;const liveTag=ch.live?`<div style="font-size:0.58rem;font-weight:700;background:var(--live);color:#fff;padding:1px 5px;border-radius:3px;margin-bottom:2px;display:inline-block;">LIVE</div>`:'';const showingNow=ch.live?`<div style="font-size:0.62rem;color:var(--accent);line-height:1.2;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${ch.live.title}</div>`:'';const viewers=ch.totalViewers>0?`<div style="font-size:0.6rem;color:var(--muted);margin-top:2px">👁 ${ch.totalViewers}</div>`:'';card.innerHTML=`${logo}${liveTag}<div class="channel-name">${ch.name||'Channel'}</div>${showingNow}${viewers}`;card.addEventListener('click',()=>window.open(ch.url,'_blank','noopener,noreferrer'));return card;}
+    function buildChannelCard(ch){const card=document.createElement('div');card.className='channel-card'+(ch.live?' channel-live':'');const logo=ch.image?`<img class="channel-logo" src="${esc(safeUrl(ch.image))}" alt="" loading="lazy" onerror="this.style.display='none'">`:`<div style="font-size:1.5rem">📺</div>`;const liveTag=ch.live?`<div style="font-size:0.58rem;font-weight:700;background:var(--live);color:#fff;padding:1px 5px;border-radius:3px;margin-bottom:2px;display:inline-block;">LIVE</div>`:'';const showingNow=ch.live?`<div style="font-size:0.62rem;color:var(--accent);line-height:1.2;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(ch.live.title)}</div>`:'';const viewers=ch.totalViewers>0?`<div style="font-size:0.6rem;color:var(--muted);margin-top:2px">👁 ${esc(ch.totalViewers)}</div>`:'';card.innerHTML=`${logo}${liveTag}<div class="channel-name">${esc(ch.name||'Channel')}</div>${showingNow}${viewers}`;const _cu=safeUrl(ch.url);card.addEventListener('click',()=>{if(_cu)window.open(_cu,'_blank','noopener,noreferrer');});return card;}
     if(liveChannels.length){const lt=document.createElement('div');lt.className='channels-section-title';lt.innerHTML=`🔴 Live Now <span style="font-size:0.7rem;font-family:'DM Sans',sans-serif;font-weight:600;color:var(--muted);">(${liveChannels.length})</span>`;container.appendChild(lt);const lg=document.createElement('div');lg.className='channels-grid';liveChannels.forEach(ch=>lg.appendChild(buildChannelCard(ch)));container.appendChild(lg);}
     const groups={};channels.forEach(ch=>{const code=(ch.code||'other').toLowerCase();if(!groups[code])groups[code]=[];groups[code].push(ch);});
     const priority=['gb','us'];const sortedCodes=[...priority.filter(c=>groups[c]),...Object.keys(groups).filter(c=>!priority.includes(c)).sort()];
@@ -760,11 +792,51 @@ async function showChannels(btn){
   }catch(e){document.getElementById('matches-container').innerHTML='<div class="empty">Could not load channels.</div>';}
 }
 
-async function checkUrlMatch(){const params=new URLSearchParams(location.search);const partyParam=params.get('party'),matchId=params.get('match');if(partyParam){if(!partyUserName){pendingPartyJoin=partyParam;openNameModal();}else{joinPartyFlow(partyParam);}return;}if(matchId){try{const ms=await fetch(W+'/api/matches/all').then(r=>r.json());const m=ms.find(x=>x.id===matchId);if(m)openMatch(m);}catch(e){}}}
+// ── PPV source (api.ppv.st) ──
+const PPV_ICONS={'American Football':'🏈','Australian Football':'🏉','Basketball':'🏀','Cricket':'🏏','Darts':'🎯','Football':'⚽','Ice Hockey':'🏒','Miscellaneous':'🎬','Rugby':'🏉','Tennis':'🎾','24/7 Streams':'📺'};
+let sportsBuilt=false;
+function slug(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'other';}
+function ppvStatus(st){
+  const now=Math.floor(Date.now()/1000);
+  if(st.always_live||(!st.starts_at&&!st.ends_at))return{live:true};
+  if(st.starts_at&&now<st.starts_at)return{live:false};
+  if(st.ends_at&&now>st.ends_at)return{live:false};
+  return{live:true};
+}
+function ppvEntries(st){
+  const mk=(o,n)=>({embedUrl:o.iframe,language:(String(o.source_tag||'').split('|')[0].trim()||o.locale||'Stream'),streamNo:n,hd:/HD/i.test(o.source_tag||''),_source:'ppv'});
+  const arr=st.iframe?[mk(st,1)]:[];
+  (st.substreams||[]).forEach(s=>{if(s.iframe)arr.push(mk(s,arr.length+1));});
+  return arr;
+}
+function parseTeams(title){
+  const p=String(title||'').split(/\s+(?:vs\.?|at|v)\s+/i);
+  if(p.length===2&&p[0].trim()&&p[1].trim())return{home:{name:p[0].trim()},away:{name:p[1].trim()}};
+  return null;
+}
+function ppvToMatch(st,catName){
+  return {id:'ppv-'+st.id,title:st.name,category:slug(catName),date:(st.starts_at?st.starts_at*1000:Date.now()),teams:parseTeams(st.name),sources:ppvEntries(st),_live:ppvStatus(st).live,poster:st.poster||''};
+}
+function registerPPVCats(cats){
+  cats.forEach(c=>{const id=slug(c.category);SPORT_NAMES[id]=c.category;SPORT_ICONS[id]=PPV_ICONS[c.category]||'🎯';});
+  if(sportsBuilt)return;sportsBuilt=true;
+  const sidebar=document.getElementById('sidebar'),leagueSection=document.getElementById('league-section');
+  cats.forEach(c=>{if(!(c.streams||[]).length)return;const id=slug(c.category);const btn=document.createElement('button');btn.className='sport-link';btn.dataset.sport=id;btn.innerHTML=`<span class="sport-icon">${SPORT_ICONS[id]}</span> ${esc(c.category)} <span class="sport-count" id="count-${id}">—</span>`;btn.onclick=()=>selectSport(id,btn);sidebar.insertBefore(btn,leagueSection);});
+}
+async function fetchPPVMatches(){
+  const d=await cachedFetch('https://api.ppv.st/api/streams',30000);
+  const cats=(d&&d.streams)||[];registerPPVCats(cats);
+  const matches=[];
+  cats.forEach(c=>(c.streams||[]).forEach(st=>{if((st.iframe||(st.substreams||[]).some(s=>s.iframe)))matches.push(ppvToMatch(st,c.category));}));
+  return{cats,matches};
+}
+
+async function checkUrlMatch(){const params=new URLSearchParams(location.search);const partyParam=params.get('party'),matchId=params.get('match');
+  if(partyParam){if(!partyUserName){pendingPartyJoin=partyParam;openNameModal();}else{joinPartyFlow(partyParam);}return;}if(matchId){try{const {matches}=await fetchPPVMatches();const m=matches.find(x=>x.id===matchId);if(m)openMatch(m);}catch(e){}}}
 
 let multistreams=[];
-async function addToMultistream(match,btn){if(multistreams.length>=4){showToast('Maximum 4 streams');return;}if(multistreams.find(m=>m.match.id===match.id)){showToast('Already in multistream');return;}btn.classList.add('added');btn.textContent='⊞ Added';let embedUrl=null;for(const s of match.sources||[]){try{const data=await fetch(`${W}/api/stream/${s.source}/${s.id}`).then(r=>r.json());const arr=Array.isArray(data)?data:[];if(arr.length){embedUrl=`https://embedsports.top/embed/${s.source}/${s.id}/${arr[0].streamNo||1}`;break;}}catch(e){}}if(!embedUrl){showToast('No stream available');btn.classList.remove('added');btn.textContent='⊞';return;}multistreams.push({match,embedUrl});renderMultistream();document.getElementById('multistream-section').classList.add('visible');document.getElementById('multistream-section').scrollIntoView({behavior:'smooth',block:'start'});showToast(`Added to multistream (${multistreams.length}/4)`);}
-function renderMultistream(){const grid=document.getElementById('multistream-grid');grid.className=`multistream-grid count-${multistreams.length}`;grid.innerHTML='';multistreams.forEach((item,i)=>{const cell=document.createElement('div');cell.className='multistream-cell';cell.innerHTML=`<iframe src="${item.embedUrl}" allow="autoplay; fullscreen; encrypted-media" scrolling="no"></iframe><div class="multistream-cell-label">${item.match.title}</div><button class="multistream-cell-remove" onclick="removeFromMultistream(${i})">✕</button>`;grid.appendChild(cell);});}
+async function addToMultistream(match,btn){if(multistreams.length>=4){showToast('Maximum 4 streams');return;}if(multistreams.find(m=>m.match.id===match.id)){showToast('Already in multistream');return;}btn.classList.add('added');btn.textContent='⊞ Added';const embedUrl=(match.sources&&match.sources[0]&&match.sources[0].embedUrl)||null;if(!embedUrl){showToast('No stream available');btn.classList.remove('added');btn.textContent='⊞';return;}multistreams.push({match,embedUrl});renderMultistream();document.getElementById('multistream-section').classList.add('visible');document.getElementById('multistream-section').scrollIntoView({behavior:'smooth',block:'start'});showToast(`Added to multistream (${multistreams.length}/4)`);}
+function renderMultistream(){const grid=document.getElementById('multistream-grid');grid.className=`multistream-grid count-${multistreams.length}`;grid.innerHTML='';multistreams.forEach((item,i)=>{const cell=document.createElement('div');cell.className='multistream-cell';cell.innerHTML=`<iframe src="${esc(safeUrl(item.embedUrl))}" allow="autoplay; fullscreen; encrypted-media" scrolling="no"></iframe><div class="multistream-cell-label">${esc(item.match.title)}</div><button class="multistream-cell-remove" onclick="removeFromMultistream(${i})">✕</button>`;grid.appendChild(cell);});}
 function removeFromMultistream(i){const r=multistreams[i];multistreams.splice(i,1);document.querySelectorAll('.card-multi.added').forEach(b=>{if(b.closest('.match-card')?.querySelector('.card-title')?.textContent===r.match.title){b.classList.remove('added');b.textContent='⊞';}});if(!multistreams.length)document.getElementById('multistream-section').classList.remove('visible');else renderMultistream();}
 function clearMultistream(){multistreams=[];document.querySelectorAll('.card-multi.added').forEach(b=>{b.classList.remove('added');b.textContent='⊞';});document.getElementById('multistream-section').classList.remove('visible');}
 function toggleMultiFullscreen(){const el=document.getElementById('multistream-section');if(!document.fullscreenElement)el.requestFullscreen().catch(()=>showToast('Fullscreen not supported'));else document.exitFullscreen();}
@@ -787,7 +859,7 @@ function applySettings(){
 
 function openSearchOverlay(){document.getElementById('search-overlay').classList.add('open');setTimeout(()=>document.getElementById('search-ov-input').focus(),100);}
 function closeSearchOverlay(e){if(e&&e.target!==document.getElementById('search-overlay'))return;document.getElementById('search-overlay').classList.remove('open');document.getElementById('search-ov-results').innerHTML='';document.getElementById('search-ov-input').value='';}
-function overlayFilterSearch(q){q=q.toLowerCase().trim();const res=document.getElementById('search-ov-results');if(!q){res.innerHTML='';return;}const matches=allMatches.filter(m=>m.title.toLowerCase().includes(q)).slice(0,10);if(!matches.length){res.innerHTML='<div style="padding:0.75rem;color:var(--muted);font-size:0.82rem;">No matches found</div>';return;}res.innerHTML='';matches.forEach(match=>{const el=document.createElement('div');el.className='search-ov-item';const t=new Date(match.date).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});el.innerHTML=`<span style="font-size:1.2rem">${SPORT_ICONS[match.category]||'🎯'}</span><div><div class="search-ov-title">${match.title}</div><div class="search-ov-meta">${t} · ${match.sources?.length||0} streams</div></div>`;el.addEventListener('click',()=>{document.getElementById('search-overlay').classList.remove('open');openMatch(match);});res.appendChild(el);});}
+function overlayFilterSearch(q){q=q.toLowerCase().trim();const res=document.getElementById('search-ov-results');if(!q){res.innerHTML='';return;}const matches=allMatches.filter(m=>m.title.toLowerCase().includes(q)).slice(0,10);if(!matches.length){res.innerHTML='<div style="padding:0.75rem;color:var(--muted);font-size:0.82rem;">No matches found</div>';return;}res.innerHTML='';matches.forEach(match=>{const el=document.createElement('div');el.className='search-ov-item';const t=new Date(match.date).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});el.innerHTML=`<span style="font-size:1.2rem">${SPORT_ICONS[match.category]||'🎯'}</span><div><div class="search-ov-title">${esc(match.title)}</div><div class="search-ov-meta">${t} · ${match.sources?.length||0} streams</div></div>`;el.addEventListener('click',()=>{document.getElementById('search-overlay').classList.remove('open');openMatch(match);});res.appendChild(el);});}
 
 
 function syncBottomBar(activeBtn){
@@ -805,9 +877,7 @@ document.querySelectorAll('header .filter-tab').forEach(btn=>{
   btn.addEventListener('click',()=>syncBottomBar(btn));
 });
 applySettings();
-fetch(W+'/api/matches/live',{method:'HEAD'}).catch(()=>{});
-loadSports();loadMatches();checkUrlMatch();
-setInterval(async()=>{try{document.getElementById('live-count').textContent=(await fetch(W+'/api/matches/live').then(r=>r.json())).length;}catch(e){}},60000);
+loadMatches();checkUrlMatch();
 setInterval(()=>{if(!channelsView)loadMatches();},180000);
 </script>
 
